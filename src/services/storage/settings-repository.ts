@@ -39,6 +39,9 @@ export class SettingsRepository {
   get(): MediaVaultSettings {
     const data = this.adapter.getData();
     const merged = mergeSettings(data.settings);
+    if (JSON.stringify(data.settings) !== JSON.stringify(merged)) {
+      this.adapter.markDirty("settings");
+    }
     data.settings = merged;
     return merged;
   }
@@ -48,7 +51,7 @@ export class SettingsRepository {
   ): Promise<MediaVaultSettings> {
     const data = this.adapter.getData();
     data.settings = mergeSettings({ ...data.settings, ...patch });
-    await this.adapter.requestSave();
+    await this.adapter.requestSave("settings");
     return data.settings;
   }
 }

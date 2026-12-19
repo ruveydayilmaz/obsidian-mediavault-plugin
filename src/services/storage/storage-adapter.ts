@@ -6,7 +6,6 @@ import {
 } from "./schema";
 import { runMigrations } from "./migrations";
 import { journalEvent } from "../operation-log";
-import { utf8Length } from "../../utils/utf8";
 import { digestString } from "../../utils/hash53";
 import { yieldToEventLoop } from "../importer/yield";
 
@@ -47,6 +46,8 @@ export class StorageAdapter {
   private resolveSavePromise: (() => void) | null = null;
 
   private lastWrittenDigest = new Map<StorageGroup, string>();
+  private dirtyGroups = new Map<StorageGroup, number>();
+  private revision = 0;
   private flushChain: Promise<void> = Promise.resolve();
   readonly loadWarnings: string[] = [];
 
@@ -219,7 +220,7 @@ export class StorageAdapter {
     const tmpPath = `${path}.tmp`;
     await this.adapter.write(tmpPath, json);
     const stat = await this.adapter.stat(tmpPath);
-    const expected = utf8Length(json);
+    const expected = new TextEncoder().encode(json).byteLength;
     if (!stat || stat.size !== expected) {
       throw new Error(
         `incomplete write to "${tmpPath}" (${stat?.size ?? 0} of ${expected} bytes)`,
@@ -268,9 +269,9 @@ export class StorageAdapter {
     this.savePromise = null;
     this.resolveSavePromise = null;
     pending?.();
-    this.lastWrittenDigest.clear();
-
     await this.flushChain;
+    this.lastWrittenDigest.clear();
+    this.dirtyGroups.clear();
     await this.removePathIfExists(this.storageDir);
     await this.removePathIfExists(this.legacyDataPath);
 
@@ -300,7 +301,16 @@ export class StorageAdapter {
     }
   }
 
-  requestSave(): Promise<void> {
+  markDirty(key?: keyof VaultData): void {
+    for (const group of ALL_GROUPS) {
+      if (key === undefined || GROUP_KEYS[group].includes(key)) {
+        this.dirtyGroups.set(group, ++this.revision);
+      }
+    }
+  }
+
+  requestSave(key?: keyof VaultData): Promise<void> {
+    this.markDirty(key);
     if (this.saveTimeout) {
       window.clearTimeout(this.saveTimeout);
     }
@@ -349,35 +359,58 @@ export class StorageAdapter {
     return run.finally(() => pending?.());
   }
 
+  /** Serialize the large collection in small slices so a renderer frame can run between them. */
+  private async serializeGroup(group: StorageGroup): Promise<string> {
+    if (group !== "media") return JSON.stringify(this.dataForGroup(group));
+    const records = [...this.data.media];
+    const chunks: string[] = [];
+    let sliceStart = performance.now();
+    for (const record of records) {
+      chunks.push(JSON.stringify(record));
+      if (performance.now() - sliceStart >= 5) {
+        await yieldToEventLoop();
+        sliceStart = performance.now();
+      }
+    }
+    return `{"media":[${chunks.join(",")}]}`;
+  }
+
+  private clearDirty(group: StorageGroup, revision: number): void {
+    if (this.dirtyGroups.get(group) === revision) this.dirtyGroups.delete(group);
+  }
+
   private async writeDirtyGroups(): Promise<void> {
     this.data.version = CURRENT_SCHEMA_VERSION;
-
     let firstError: Error | null = null;
     let ensured = false;
     for (const group of ALL_GROUPS) {
+      const revision = this.dirtyGroups.get(group);
+      if (revision === undefined) continue;
       const startedAt = Date.now();
-      let json: string | null = JSON.stringify(this.dataForGroup(group));
-      const digest = digestString(json);
-      if (digest === this.lastWrittenDigest.get(group)) {
-        json = null;
-        continue;
-      }
-      journalEvent("cache-write", {
-        group,
-        chars: json.length,
-        serializeMs: Date.now() - startedAt,
-      });
       try {
+        const json = await this.serializeGroup(group);
+        // Media writes are already tracked by repository changes. Avoid scanning
+        // the multi-megabyte string again with the JS digest on the UI thread.
+        const digest = group === "media" ? null : digestString(json);
+        if (digest !== null && digest === this.lastWrittenDigest.get(group)) {
+          this.clearDirty(group, revision);
+          continue;
+        }
+        journalEvent("cache-write", {
+          group,
+          chars: json.length,
+          serializeMs: Date.now() - startedAt,
+        });
         if (!ensured) {
           await this.ensureDir();
           ensured = true;
         }
         await this.writeAtomic(this.groupPath(group), json);
-        this.lastWrittenDigest.set(group, digest);
+        if (digest !== null) this.lastWrittenDigest.set(group, digest);
+        this.clearDirty(group, revision);
       } catch (err) {
         firstError ??= err instanceof Error ? err : new Error(String(err));
       }
-      json = null;
       await yieldToEventLoop();
     }
     if (firstError) throw firstError;

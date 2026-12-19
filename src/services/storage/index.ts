@@ -68,6 +68,7 @@ export class StorageService {
   }
 
   invalidateAll(): void {
+    this.adapter.markDirty();
     [
       this.media,
       this.watchSessions,

@@ -85,7 +85,7 @@ export abstract class BaseRepository<T extends HasId> {
     this.getCollection().push(record);
     this.version++;
 
-    void this.adapter.requestSave();
+    void this.adapter.requestSave(this.collectionKey);
     this.onMutated?.(record);
     return record;
   }
@@ -102,7 +102,7 @@ export abstract class BaseRepository<T extends HasId> {
       collection[index] = record;
     }
     this.version++;
-    void this.adapter.requestSave();
+    void this.adapter.requestSave(this.collectionKey);
     this.onMutated?.(record);
     return true;
   }
@@ -115,7 +115,7 @@ export abstract class BaseRepository<T extends HasId> {
     const updated = { ...collection[index], ...patch, id };
     collection[index] = updated;
     this.version++;
-    void this.adapter.requestSave();
+    void this.adapter.requestSave(this.collectionKey);
     this.onMutated?.(updated);
     return updated;
   }
@@ -127,7 +127,7 @@ export abstract class BaseRepository<T extends HasId> {
 
     const [removed] = collection.splice(index, 1);
     this.version++;
-    void this.adapter.requestSave();
+    void this.adapter.requestSave(this.collectionKey);
     this.onMutated?.(removed);
     return true;
   }
