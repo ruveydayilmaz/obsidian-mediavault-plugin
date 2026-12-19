@@ -8,6 +8,7 @@ import { MediaVaultSettingTab } from "./settings/settings-tab";
 const COMMAND_NAME_KEYS: Record<string, string> = {
   "mediavault-add-media": "command.addMedia",
   "mediavault-open-library": "command.openLibrary",
+  "mediavault-open-movie-board": "board.openCommand",
   "mediavault-open-lists": "command.openLists",
   "mediavault-open-watch-next": "command.openWatchNext",
   "mediavault-open-explore": "command.openExplore",
@@ -30,6 +31,7 @@ import {
   PLUGIN_NAME,
   RIBBON_ICON,
   VIEW_TYPE_LIBRARY,
+  VIEW_TYPE_BOARD,
   VIEW_TYPE_ANALYTICS,
   VIEW_TYPE_LISTS,
   VIEW_TYPE_WATCH_NEXT,
@@ -41,6 +43,7 @@ import { TMDBService, resolveTmdbLanguage } from "./api/tmdb";
 import { initLocalImageService } from "./services/local-image-service";
 import { AddMediaModal } from "./ui/modals/add-media-modal";
 import { LibraryView } from "./ui/views/library-view";
+import { BoardView } from "./ui/views/board-view";
 import { AnalyticsView } from "./ui/views/analytics-view";
 import { ListsView } from "./ui/views/lists-view";
 import { WatchNextView } from "./ui/views/watch-next-view";
@@ -255,6 +258,7 @@ export default class MediaVaultPlugin extends Plugin {
     setupMobileKeyboardSupport(this);
 
     this.registerView(VIEW_TYPE_LIBRARY, (leaf) => new LibraryView(leaf, this));
+    this.registerView(VIEW_TYPE_BOARD, (leaf) => new BoardView(leaf, this));
     this.registerView(
       VIEW_TYPE_ANALYTICS,
       (leaf) => new AnalyticsView(leaf, this),
@@ -268,6 +272,17 @@ export default class MediaVaultPlugin extends Plugin {
 
     this.addRibbonIcon(RIBBON_ICON, PLUGIN_NAME, () => {
       void this.activateLibraryView();
+    });
+    this.addRibbonIcon("kanban", t("board.title"), () => {
+      void this.activateBoardView();
+    });
+
+    this.addCommand({
+      id: "open-movie-board",
+      name: t("board.openCommand"),
+      callback: () => {
+        void this.activateBoardView();
+      },
     });
 
     this.addCommand({
@@ -948,6 +963,9 @@ export default class MediaVaultPlugin extends Plugin {
   }
 
   refreshLibraryViews(options?: { skipWatchNext?: boolean }): void {
+    this.app.workspace.getLeavesOfType(VIEW_TYPE_BOARD).forEach((leaf) => {
+      if (leaf.view instanceof BoardView) void leaf.view.refresh();
+    });
     this.app.workspace.getLeavesOfType(VIEW_TYPE_LIBRARY).forEach((leaf) => {
       const view = leaf.view;
       if (view instanceof LibraryView) {
@@ -1016,6 +1034,16 @@ export default class MediaVaultPlugin extends Plugin {
       await leaf.setViewState({ type: VIEW_TYPE_ANALYTICS, active: true });
     }
 
+    await workspace.revealLeaf(leaf);
+  }
+
+  async activateBoardView(): Promise<void> {
+    const { workspace } = this.app;
+    let leaf = workspace.getLeavesOfType(VIEW_TYPE_BOARD)[0];
+    if (!leaf) {
+      leaf = workspace.getLeaf("tab");
+      await leaf.setViewState({ type: VIEW_TYPE_BOARD, active: true });
+    }
     await workspace.revealLeaf(leaf);
   }
 

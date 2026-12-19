@@ -13,6 +13,7 @@ stored directly inside your vault.
 ## Features
 
 - **Library**: TMDB-backed search/add, grid/list/table views, filters, sort, pagination
+- **Movie board**: draggable status columns, quick search and add, inline ratings, and shortcuts to recommendations and upcoming releases
 - **Favorites & Lists**: favorites carousel, built-in favorite-movies/favorite-series
   smart lists, custom lists with manual/automatic sorting and drag-to-reorder
 - **Explore**: TMDB discovery page (trending/popular/recommended), shared
@@ -108,6 +109,16 @@ That's it! Your MediaVault setup is complete.
 After importing your data, you can explore everything MediaVault has to offer through the **Obsidian command palette**.
 
 Open the commands list (`Ctrl/Cmd + P` on desktop, or the commands list on mobile) and search for **MediaVault** to discover the available commands and features.
+
+
+## Movie board
+
+Open the board using its Kanban ribbon icon or the **MediaVault: Open movie board** command. It uses the same MediaVault library and generated notes as the grid, list, and table views.
+
+- Drag title cards between Wishlist, To watch, Watching, Awaiting release, Watched, On hold, and Dropped. On hold and Dropped can be shown using the toolbar, and the card menu offers the same moves for keyboard and touch users.
+- Marking a movie Watched adds its first completed watch session if needed. Moving a previously watched title to another queue preserves its watch history. For shows, moving to Watched can mark released episodes after confirmation.
+- Filter the board by titles, people, genres, or release year. Use **Find / add** (or `Ctrl/Cmd + K` when focused on the board) to locate existing titles, see their statuses, and search TMDB for new titles. The destination selector lets you choose where to add or move a title.
+- Rate a previously watched title directly from its card, or open its details for full history and episode tracking. The board also provides shortcuts to personalized recommendations and upcoming releases.
 
 
 ## Project structure

@@ -1,5 +1,6 @@
 export const PLUGIN_NAME = "MediaVault";
 
+export const VIEW_TYPE_BOARD = "mediavault-board-view";
 export const VIEW_TYPE_LIBRARY = "mediavault-library-view";
 export const VIEW_TYPE_ANALYTICS = "mediavault-analytics-view";
 export const VIEW_TYPE_COMFORT = "mediavault-comfort-view";

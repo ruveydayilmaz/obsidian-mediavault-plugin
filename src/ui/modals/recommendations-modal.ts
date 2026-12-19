@@ -1,4 +1,5 @@
-import { App, Modal } from "obsidian";
+import { App, Modal, Notice } from "obsidian";
+import { generateMediaNote } from "../../services/note-generator/media-note-generator";
 import { renderModalHeader } from "./modal-chrome";
 import type { StorageService } from "../../services/storage";
 import type { TMDBService } from "../../api/tmdb";
@@ -13,6 +14,7 @@ import {
   DiscoverCardData,
 } from "../components/discover-card";
 import { t } from "../../i18n";
+import { MediaType } from "../../types/enums";
 
 function getCategoryTitles(): Record<keyof RecommendationSet, string> {
   return {
@@ -102,6 +104,35 @@ export class RecommendationsModal extends Modal {
             storage: this.storage,
             tmdb: this.tmdb,
             plugin: this.plugin,
+            onAdded: (added) => {
+              void (async () => {
+                try {
+                  const media = await this.storage.media.findByTmdbId(
+                    added.tmdbId,
+                    added.mediaKind === "movie"
+                      ? MediaType.Movie
+                      : MediaType.TVShow,
+                  );
+                  if (
+                    media &&
+                    !media.notePath &&
+                    this.storage.settings.get().autoCreateNotes
+                  ) {
+                    await generateMediaNote(this.app, this.storage, media);
+                  }
+                } catch (error) {
+                  new Notice(
+                    t("board.noteSaveError", {
+                      error:
+                        error instanceof Error ? error.message : String(error),
+                    }),
+                  );
+                } finally {
+                  this.plugin?.refreshLibraryViews();
+                  this.plugin?.refreshListViews();
+                }
+              })();
+            },
           },
           card,
         );
